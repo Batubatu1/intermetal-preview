@@ -888,3 +888,14 @@ video{pointer-events:none}
 }
 
 @media (prefers-reduced-motion:reduce){.cc{transition:none}}
+
+/* ==========================================================================
+   CONTACTFORMULIER SPAMBESCHERMING (02-12-2026)
+   ========================================================================== */
+.f-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0;pointer-events:none}
+.form-core{position:relative}
+.f-captcha{margin:4px 0 12px;min-height:78px}
+.f-status{margin-top:10px;font-size:.84rem;line-height:1.5;color:var(--mut)}
+.f-status:empty{display:none}
+.f-status.is-ok{color:#7BD88F}
+.f-status.is-err{color:#FF8A80}

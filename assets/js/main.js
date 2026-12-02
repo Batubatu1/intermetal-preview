@@ -50,22 +50,6 @@
     revealEls.forEach(function (el) { io.observe(el); });
   }
 
-  /* ---------- contactformulier → e-mail ---------- */
-  var form = document.querySelector("#contact-form");
-  if (form) {
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var g = function (n) { return (form.querySelector('[name="' + n + '"]') || {}).value || ""; };
-      var subject = encodeURIComponent("[Website] " + g("onderwerp"));
-      var body = encodeURIComponent(
-        "Naam: " + g("naam") + " " + g("achternaam") + "\n" +
-        "Telefoon: " + g("telefoon") + "\n" +
-        "E-mail: " + g("email") + "\n\n" +
-        g("bericht")
-      );
-      window.location.href = "mailto:info@intermetal.nl?subject=" + subject + "&body=" + body;
-    });
-  }
 })();
 
 /* Video's: altijd automatisch afspelen, ook op telefoons.
@@ -248,4 +232,74 @@
 
   var saved = read();
   if (saved) apply(saved); else open(false);
+})();
+
+/* Contactformulier met spambescherming (02-12-2026).
+   Verstuurt via Web3Forms (https://web3forms.com) met hCaptcha en een honeypot.
+   Zet hieronder de Access Key van Web3Forms (gratis, wordt naar het bedrijfsadres gemaild).
+   Zolang die leeg is, opent het formulier zoals vroeger het e-mailprogramma. */
+(function () {
+  "use strict";
+  var WEB3FORMS_KEY = "a22c8356-6826-41e4-9a5f-565b680e184e";
+  var HCAPTCHA_SITEKEY = "50b2fe65-b00b-4b9e-ad62-3ba471098be2"; // vaste sitekey van Web3Forms
+  var form = document.querySelector("#contact-form");
+  if (!form) return;
+  var lang = (document.documentElement.lang || "nl").slice(0, 2);
+  var T = {
+    nl: { sending: "Bezig met versturen…", ok: "Bedankt! Uw bericht is verstuurd. Wij nemen zo snel mogelijk contact met u op.", err: "Versturen is niet gelukt. Probeer het opnieuw of bel +31 (0)33 3030 702.", fill: "Vul alle verplichte velden in.", cap: "Bevestig even dat u geen robot bent.", subj: "Websitebericht" },
+    en: { sending: "Sending…", ok: "Thank you! Your message has been sent. We will contact you as soon as possible.", err: "Sending failed. Please try again or call +31 (0)33 3030 702.", fill: "Please fill in all required fields.", cap: "Please confirm that you are not a robot.", subj: "Website message" },
+    de: { sending: "Wird gesendet…", ok: "Vielen Dank! Ihre Nachricht wurde gesendet. Wir melden uns so schnell wie möglich.", err: "Senden fehlgeschlagen. Bitte erneut versuchen oder +31 (0)33 3030 702 anrufen.", fill: "Bitte füllen Sie alle Pflichtfelder aus.", cap: "Bitte bestätigen Sie, dass Sie kein Roboter sind.", subj: "Website-Nachricht" }
+  }[lang] || null;
+  if (!T) return;
+  var status = form.querySelector(".f-status");
+  var box = form.querySelector(".f-captcha");
+  var btn = form.querySelector('button[type="submit"]');
+  function say(msg, kind) { if (status) { status.textContent = msg; status.className = "f-status" + (kind ? " is-" + kind : ""); } }
+  function g(n) { return (form.querySelector('[name="' + n + '"]') || {}).value || ""; }
+
+  // hCaptcha pas laden zodra iemand het formulier gebruikt (privacy + snelheid)
+  var capLoaded = false;
+  function loadCaptcha() {
+    if (capLoaded || !WEB3FORMS_KEY || !box) return;
+    capLoaded = true;
+    box.hidden = false;
+    box.innerHTML = '<div class="h-captcha" data-sitekey="' + HCAPTCHA_SITEKEY + '" data-theme="dark"></div>';
+    var sc = document.createElement("script");
+    sc.src = "https://js.hcaptcha.com/1/api.js?hl=" + lang;
+    sc.async = true; sc.defer = true;
+    document.head.appendChild(sc);
+  }
+  form.addEventListener("focusin", loadCaptcha);
+  form.addEventListener("pointerdown", loadCaptcha);
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var bad = Array.prototype.filter.call(form.querySelectorAll("[required]"), function (f) { return !f.value.trim() || (f.type === "email" && !/^\S+@\S+\.\S+$/.test(f.value)); });
+    if (bad.length) { say(T.fill, "err"); bad[0].focus(); return; }
+
+    if (!WEB3FORMS_KEY) { // nog niet gekoppeld: oude werkwijze, adres niet als platte tekst in de bron
+      var to = ["info", "intermetal.nl"].join("@");
+      location.href = "mailto:" + to + "?subject=" + encodeURIComponent("[Website] " + g("onderwerp")) +
+        "&body=" + encodeURIComponent("Naam: " + g("naam") + " " + g("achternaam") + "\nTelefoon: " + g("telefoon") + "\nE-mail: " + g("email") + "\n\n" + g("bericht"));
+      return;
+    }
+    if (form.querySelector('[name="botcheck"]').checked) return; // honeypot: bot
+    var cap = form.querySelector('[name="h-captcha-response"]');
+    if (!cap || !cap.value) { loadCaptcha(); say(T.cap, "err"); return; }
+
+    var data = new FormData(form);
+    data.delete("botcheck");
+    data.append("access_key", WEB3FORMS_KEY);
+    data.append("subject", "[" + T.subj + "] " + g("onderwerp"));
+    data.append("from_name", "intermetal.nl");
+    data.append("replyto", g("email"));
+    btn.disabled = true; say(T.sending);
+    fetch("https://api.web3forms.com/submit", { method: "POST", body: data, headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.success) { form.reset(); say(T.ok, "ok"); } else { say(T.err, "err"); }
+      })
+      .catch(function () { say(T.err, "err"); })
+      .then(function () { btn.disabled = false; if (window.hcaptcha) try { window.hcaptcha.reset(); } catch (x) {} });
+  });
 })();
